@@ -4,7 +4,9 @@ A logo generator that runs on accidents. It throws a few shapes onto a canvas at
 
 ![Main screen with nine candidates](docs/screenshot.png)
 
-Open `index.html` in a browser. There is nothing to install or build. The interface is in Korean, and the page loads Tailwind CSS and web fonts from a CDN, so it needs an internet connection to look right.
+Try it at https://nohseongmin.github.io/dice-logo-studio/
+
+To run it locally, open `index.html` in a browser. There is nothing to install or build. The interface is in Korean, and the page loads Tailwind CSS and web fonts from a CDN, so it needs an internet connection to look right.
 
 ## How it works
 
