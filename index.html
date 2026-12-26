@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>주사위 제너레이티브 로고 제작기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f4f4f5;
+            color: #18181b;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 투명 영역을 은은하게 인지할 수 있는 스튜디오 캔버스 카드 */
+        .canvas-stage {
+            background-color: #ffffff;
+            background-image: 
+                linear-gradient(45deg, #f8f8f9 25%, transparent 25%), 
+                linear-gradient(-45deg, #f8f8f9 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #f8f8f9 75%), 
+                linear-gradient(-45deg, transparent 75%, #f8f8f9 75%);
+            background-size: 24px 24px;
+            background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+            box-shadow: 
+                0 20px 40px -15px rgba(0, 0, 0, 0.06),
+                0 0 0 1px rgba(0, 0, 0, 0.04);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+        }
+
+        /* 버튼 마이크로 인터랙션 */
+        .studio-btn {
+            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .studio-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* 캔버스 롤링 시 부드러운 페이드 효과 */
+        .canvas-refresh {
+            animation: subtlePop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .thumb[aria-pressed="true"] {
+            box-shadow: 0 0 0 2.5px #18181b;
+        }
+        .thumb:focus-visible {
+            outline: 3px solid #60a5fa;
+            outline-offset: 3px;
+        }
+        @keyframes subtlePop {
+            0% { transform: scale(0.985); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <main class="w-full max-w-[560px] lg:max-w-[1040px] flex flex-col items-center gap-6">
+        
+        <!-- 상단 미니멀 메타데이터 -->
+        <header class="w-full flex flex-col items-center text-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-zinc-900">
+                DICE LOGO <span class="font-normal text-zinc-400">STUDIO</span>
+            </h1>
+            
+            <div id="metadata" class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs sm:text-[13px] text-zinc-500 font-medium tracking-tight">
+                <span id="meta-dice" class="flex items-center gap-1.5">
+                    주사위 <strong class="text-zinc-800">-</strong>
+                </span>
+                <span class="text-zinc-300">•</span>
+                <span id="meta-shape" class="flex items-center gap-1.5">
+                    도형 <strong class="text-zinc-800">-</strong>
+                </span>
+                <span class="text-zinc-300">•</span>
+                <span id="meta-mode" class="flex items-center gap-1.5">
+                    모드 <strong class="text-zinc-800">-</strong>
+                </span>
+                <span class="text-zinc-300">•</span>
+                <span id="meta-color" class="flex items-center gap-1.5">
+                    <span id="color-dot" class="inline-block w-2.5 h-2.5 rounded-full border border-black/10"></span>
+                    <strong class="text-zinc-800">-</strong>
+                </span>
+            </div>
+        </header>
+
+        <div class="w-full grid lg:grid-cols-2 gap-4 lg:gap-6 items-start">
+            <!-- 선택한 로고 (600x600 내부 해상도, 반응형 스케일) -->
+            <div class="canvas-stage w-full rounded-3xl overflow-hidden p-2 sm:p-3">
+                <canvas id="logoCanvas" width="600" height="600"></canvas>
+            </div>
+
+            <!-- 한 번에 굴린 9개 후보. 누르면 크게 보이고 다운로드 대상이 됨 -->
+            <div class="w-full flex flex-col gap-3">
+                <div id="thumbGrid" class="w-full grid grid-cols-3 gap-2.5 sm:gap-3" role="group" aria-label="로고 후보 9개"></div>
+
+                <!-- 지금까지 굴린 결과 사이를 오감 -->
+                <div class="flex items-center justify-between">
+                    <button id="btnPrev" type="button" class="studio-btn py-2 px-4 rounded-xl bg-white hover:bg-zinc-50 text-zinc-900 border border-zinc-200/90 text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:pointer-events-none">이전 9개</button>
+                    <span id="batchPosition" class="text-sm text-zinc-500 font-medium tabular-nums" aria-live="polite"></span>
+                    <button id="btnNext" type="button" class="studio-btn py-2 px-4 rounded-xl bg-white hover:bg-zinc-50 text-zinc-900 border border-zinc-200/90 text-sm font-semibold cursor-pointer disabled:opacity-40 disabled:pointer-events-none">다음 9개</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 굴리기, 색상, 저장 -->
+        <nav class="w-full max-w-[560px] lg:max-w-[780px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3" aria-label="로고 제어 버튼">
+            <button id="btnRoll" type="button" class="studio-btn w-full py-3.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold shadow-sm cursor-pointer">
+                주사위 다시 굴리기
+            </button>
+            <button id="btnColor" type="button" class="studio-btn w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-50 text-zinc-900 border border-zinc-200/90 text-sm font-semibold shadow-sm cursor-pointer">
+                색상 변경
+            </button>
+            <button id="btnDownload" type="button" class="studio-btn w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-50 text-zinc-900 border border-zinc-200/90 text-sm font-semibold shadow-sm cursor-pointer">
+                배경없는 PNG 다운로드
+            </button>
+            <button id="btnDownloadSvg" type="button" class="studio-btn w-full py-3.5 px-4 rounded-2xl bg-white hover:bg-zinc-50 text-zinc-900 border border-zinc-200/90 text-sm font-semibold shadow-sm cursor-pointer">
+                SVG 다운로드
+            </button>
+        </nav>
+
+        <!-- 다운로드/알림용 토스트 메시지 (alert 대체) -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-full bg-zinc-900/90 text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+            투명 배경 PNG가 다운로드되었습니다.
+        </div>
+
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // ---------------------------------------------------------
+            // 1. 캔버스 및 DOM 요소 설정
+            // ---------------------------------------------------------
+            const CANVAS_SIZE = 600;
+            const CENTER = CANVAS_SIZE / 2;
+
+            const canvas = document.getElementById('logoCanvas');
+            // 픽셀을 자주 읽으므로 CPU 렌더링으로 고정. 도중에 GPU에서 바뀌면 같은 로고도 가장자리가 미세하게 달라진다.
+            const CONTEXT_OPTIONS = { willReadFrequently: true };
+            const ctx = canvas.getContext('2d', CONTEXT_OPTIONS);
+
+            const offCanvas = document.createElement('canvas');
+            offCanvas.width = CANVAS_SIZE;
+            offCanvas.height = CANVAS_SIZE;
+            const offCtx = offCanvas.getContext('2d', CONTEXT_OPTIONS);
+
+            const thumbGrid = document.getElementById('thumbGrid');
+            const metaDice = document.getElementById('meta-dice');
+            const metaShape = document.getElementById('meta-shape');
+            const metaMode = document.getElementById('meta-mode');
+            const metaColor = document.getElementById('meta-color');
+            const colorDot = document.getElementById('color-dot');
+            const toast = document.getElementById('toast');
+
+            const btnRoll = document.getElementById('btnRoll');
+            const btnColor = document.getElementById('btnColor');
+            const btnDownload = document.getElementById('btnDownload');
+            const btnDownloadSvg = document.getElementById('btnDownloadSvg');
+            const btnPrev = document.getElementById('btnPrev');
+            const btnNext = document.getElementById('btnNext');
+            const batchPosition = document.getElementById('batchPosition');
+
+            // ---------------------------------------------------------
+            // 2. 팔레트 및 26가지 상호작용 모드 정의
+            // ---------------------------------------------------------
+            const PALETTE = [
+                { name: '클래식 블랙', hex: '#111111' },
+                { name: '딥 네이비', hex: '#1E293B' },
+                { name: '포레스트 그린', hex: '#14532D' },
+                { name: '버건디', hex: '#7F1D1D' },
+                { name: '로열 블루', hex: '#1D4ED8' },
+                { name: '버밀리온', hex: '#EA580C' },
+                { name: '딥 퍼플', hex: '#581C87' },
+                { name: '슬레이트 그레이', hex: '#3F3F46' }
+            ];
+
+            // isTexture: 가는 선이나 점 자체가 무늬라서 다듬기(polish)를 하면 망가지는 모드
+            const INTERACTION_MODES = [
+                { id: 'XOR', label: 'XOR 반전' },
+                { id: 'METABALL', label: '메타볼 (Metaball)' },
+                { id: 'SUBTRACT', label: '차집합 (Subtract)' },
+                { id: 'OUTLINE', label: '선 교차 (Outline)', isTexture: true },
+                { id: 'VORONOI', label: '보로노이 분할 (Voronoi)' },
+                { id: 'HALFTONE', label: '하프톤 도트 (Halftone)', isTexture: true },
+                { id: 'BRIDGES', label: '네거티브 브릿지 (Bridges)' },
+                { id: 'SLICE', label: '슬라이스 컷 (Slice)' },
+                { id: 'RIPPLES', label: '동심원 파동 (Ripples)', isTexture: true },
+                { id: 'NODES', label: '네트워크 노드 (Nodes)' },
+                { id: 'BRUTAL', label: '브루탈리즘 블록 (Brutal)', isTexture: true },
+                { id: 'MOIRE', label: '모아레 간섭 (Moiré)', isTexture: true },
+                { id: 'LENS', label: '렌즈 교집합 (Lens)' },
+                { id: 'BAUHAUS', label: '바우하우스 아크 (Bauhaus)' },
+                { id: 'FIELD', label: '크로스해칭 필드 (Field)', isTexture: true },
+                { id: 'ROTATE', label: '회전 대칭 (Rotate)' },
+                { id: 'TILE', label: '격자 타일 (Tile)' },
+                { id: 'CONTOUR', label: '겹테두리 (Contour)' },
+                { id: 'MIRROR', label: '데칼코마니 (Mirror)' },
+                { id: 'SHIFT', label: '어긋난 절단 (Shift)' },
+                { id: 'INK', label: '잉크 번짐 (Ink)' },
+                { id: 'LAYER', label: '틈 두고 포개기 (Layer)' },
+                { id: 'STRIPE', label: '겹침 줄무늬 (Stripe)' },
+                { id: 'HYBRID', label: '조각 합체 (Hybrid)' },
+                { id: 'NEST', label: '겹겹이 넣기 (Nest)' },
+                { id: 'MORPH', label: '도형 변신 (Morph)' }
+            ];
+
+            // 반지름 1 기준 단위 도형. extent는 원점에서 가장 먼 점까지의 거리.
+            // 직선 변을 0.5 단위 눈금에 맞춰 두어, 정렬 배치에서 서로 다른 도형의 변이 딱 이어진다.
+            // 모두 시계 방향으로 그려야 logoPath()에서 합쳤을 때 겹친 곳이 비지 않는다.
+            const SHAPES = [
+                { id: 'CIRCLE', label: '원', extent: 1, svg: 'M1 0A1 1 0 1 1 -1 0A1 1 0 1 1 1 0Z' },
+                { id: 'HALF', label: '반원', extent: 1.59, svg: 'M-1.5 0.5A1.5 1.5 0 0 1 1.5 0.5Z' },
+                { id: 'QUARTER', label: '사분원', extent: 1.42, svg: 'M-1 -1H1A2 2 0 0 1 -1 1Z' },
+                { id: 'TRIANGLE', label: '삼각형', extent: 1.34, svg: 'M0 -1.333L1.155 0.667H-1.155Z' },
+                { id: 'SQUARE', label: '사각형', extent: 1.42, svg: 'M-1 -1H1V1H-1Z' },
+                { id: 'PILL', label: '알약', extent: 1.5, svg: 'M-0.75 -0.75H0.75A0.75 0.75 0 0 1 0.75 0.75H-0.75A0.75 0.75 0 0 1 -0.75 -0.75Z' },
+                { id: 'DROP', label: '물방울', extent: 1.35, svg: 'M0 -1.35L0.729 -0.138A0.85 0.85 0 1 1 -0.729 -0.138Z' },
+                { id: 'CROSS', label: '십자', extent: 1.59, svg: 'M-0.5 -1.5H0.5V-0.5H1.5V0.5H0.5V1.5H-0.5V0.5H-1.5V-0.5H-0.5Z' }
+            ].map(shape => ({ ...shape, unitPath: new Path2D(shape.svg), outline: sampleOutline(shape.svg) }));
+
+            // 외곽선을 같은 간격의 점으로 바꾼다. 점 개수가 같아야 서로 다른 도형 사이의 중간 모양을 만들 수 있다.
+            function sampleOutline(svg) {
+                const pointCount = 240;
+                const element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                element.setAttribute('d', svg);
+                const step = element.getTotalLength() / pointCount;
+                return Array.from({ length: pointCount }, (_, i) => element.getPointAtLength(i * step));
+            }
+
+            // ---------------------------------------------------------
+            // 3. 애플리케이션 상태
+            // ---------------------------------------------------------
+            const LOGO_COUNT = 9;
+
+            function currentBatch() {
+                return state.batches[state.batchIndex];
+            }
+
+            const state = {
+                batches: [],        // 지금까지 굴린 결과 전부. 각각 { logos, selectedIndex }
+                batchIndex: -1,
+                paletteIndex: 0,
+                currentColor: PALETTE[0]
+            };
+
+            // ---------------------------------------------------------
+            // 4. 유틸리티 함수
+            // ---------------------------------------------------------
+            function randInt(min, max) {
+                return Math.floor(Math.random() * (max - min + 1)) + min;
+            }
+
+            function randFloat(min, max) {
+                return Math.random() * (max - min) + min;
+            }
+
+            function hexToRgb(hex) {
+                const clean = hex.replace('#', '');
+                const num = parseInt(clean, 16);
+                return {
+                    r: (num >> 16) & 255,
+                    g: (num >> 8) & 255,
+                    b: num & 255
+                };
+            }
+
+            function hslToHex(h, s, l) {
+                const sDec = s / 100;
+                const lDec = l / 100;
+                const k = n => (n + h / 30) % 12;
+                const a = sDec * Math.min(lDec, 1 - lDec);
+                const f = n => lDec - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+                const toHex = x => Math.round(255 * x).toString(16).padStart(2, '0');
+                return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`.toUpperCase();
+            }
+
+            function shuffled(list) {
+                const result = [...list];
+                for (let i = result.length - 1; i > 0; i--) {
+                    const j = randInt(0, i);
+                    [result[i], result[j]] = [result[j], result[i]];
+                }
+                return result;
+            }
+
+            // 주사위 하나의 외곽선. radius를 바꾸면 같은 중심에서 크기만 달라진다.
+            function diePath(d, radius = d.radius) {
+                const path = new Path2D();
+                const matrix = new DOMMatrix()
+                    .translate(d.x, d.y)
+                    .rotate(d.rotation)
+                    .scale(radius);
+                path.addPath(d.shape.unitPath, matrix);
+                return path;
+            }
+
+            // 로고의 모든 도형을 합친 하나의 외곽선
+            function logoPath(logo) {
+                const path = new Path2D();
+                logo.dice.forEach(d => path.addPath(diePath(d)));
+                return path;
+            }
+
+            let toastTimer = null;
+            function showToast(message) {
+                toast.textContent = message;
+                toast.classList.remove('opacity-0');
+                toast.classList.add('opacity-100');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => {
+                    toast.classList.remove('opacity-100');
+                    toast.classList.add('opacity-0');
+                }, 2000);
+            }
+
+            // ---------------------------------------------------------
+            // 5. 로고 하나 굴리기 (2~4개, 자유 배치 또는 정렬 배치)
+            // ---------------------------------------------------------
+            const DICE_MIN = 2;
+            const DICE_MAX = 4;
+            const RADIUS_BY_VALUE = [0, 35, 63, 91, 120, 149, 178];
+            const SAFE_PADDING = 30;
+            const MIN_OFFSET = 24;
+            const SPREAD = 0.72;        // 1에 가까울수록 도형이 바깥으로 흩어진다
+            const GRID = 40;            // 정렬 배치에서 위치와 크기가 따르는 눈금(px)
+            const NOISE_SIZE = 32;      // 잉크 번짐용 난수 격자 한 변
+
+            function snap(value) {
+                return Math.round(value / GRID) * GRID;
+            }
+
+            function createDie(value, shape, isAligned) {
+                const maxRadius = (CENTER - SAFE_PADDING - MIN_OFFSET) / shape.extent;
+                const radius = isAligned
+                    ? Math.min(Math.max(GRID, snap(RADIUS_BY_VALUE[value])), Math.floor(maxRadius / GRID) * GRID)
+                    : Math.min(RADIUS_BY_VALUE[value], maxRadius);
+
+                const maxOffset = Math.max(MIN_OFFSET, CENTER - radius * shape.extent - SAFE_PADDING);
+                const angle = randFloat(0, Math.PI * 2);
+                const dist = Math.sqrt(Math.random()) * maxOffset * SPREAD;
+                const x = CENTER + Math.cos(angle) * dist;
+                const y = CENTER + Math.sin(angle) * dist;
+
+                return {
+                    value,
+                    radius,
+                    shape,
+                    rotation: isAligned ? randInt(0, 3) * 90 : randFloat(0, 360),
+                    x: isAligned ? CENTER + snap(x - CENTER) : x,
+                    y: isAligned ? CENTER + snap(y - CENTER) : y,
+                    isCut: Math.random() < 0.48
+                };
+            }
+
+            // 무작위로 놓인 덩어리 전체를 캔버스 한가운데로 옮긴다. 도형끼리의 간격은 그대로다.
+            function centerDice(dice) {
+                const reach = d => d.radius * d.shape.extent;
+                const shift = axis =>
+                    CENTER - (Math.min(...dice.map(d => d[axis] - reach(d))) + Math.max(...dice.map(d => d[axis] + reach(d)))) / 2;
+                const dx = shift('x');
+                const dy = shift('y');
+                dice.forEach(d => {
+                    d.x += dx;
+                    d.y += dy;
+                });
+            }
+
+            function createLogo(mode) {
+                // 도형을 전부 섞으면 산만해지므로 로고 하나에는 1~2종만 사용
+                const shapes = shuffled(SHAPES).slice(0, randInt(1, 2));
+                const count = randInt(DICE_MIN, DICE_MAX);
+                const isAligned = Math.random() < 0.5;
+                const diceList = [];
+                const seedRandoms = [];
+
+                for (let i = 0; i < count; i++) {
+                    const value = randInt(1, 6);
+                    const shape = shapes[randInt(0, shapes.length - 1)];
+
+                    // 정렬 배치에서는 같은 자리에 포개지기 쉬우므로 빈 자리가 나올 때까지 다시 놓는다
+                    let die;
+                    let attempts = 0;
+                    do {
+                        die = createDie(value, shape, isAligned);
+                        attempts++;
+                    } while (attempts < 20 && diceList.some(d => d.x === die.x && d.y === die.y));
+                    diceList.push(die);
+
+                    // 각 모드에서 색상 변경 시 형태를 그대로 유지하기 위한 시드 파라미터
+                    seedRandoms.push({
+                        lineWidth: randInt(5, 14),
+                        rings: randInt(1, 3),
+                        dashed: Math.random() < 0.25,
+                        angle: randFloat(0, Math.PI),
+                        bauhausStart: (randInt(0, 3) * Math.PI) / 2,
+                        bauhausSpan: Math.random() < 0.5 ? Math.PI / 2 : Math.PI,
+                        bauhausFilled: Math.random() < 0.72,
+                        sliceAngle: Math.random() < 0.7 ? -Math.PI / 4 : 0
+                    });
+                }
+
+                centerDice(diceList);
+
+                // Subtract 모드에서 파인 곳이 반드시 하나는 있도록, 가장 작은 도형은 항상 파낸다
+                diceList.reduce((min, d) => (d.radius < min.radius ? d : min)).isCut = true;
+
+                const tilesPerSide = randInt(2, 3);
+                return {
+                    dice: diceList,
+                    seedRandoms,
+                    mode,
+                    isAligned,
+                    xorParity: Math.random() < 0.5 ? 'ODD' : 'EVEN',
+                    rotateCopies: randInt(3, 6),
+                    cutAngle: (randInt(0, 3) * Math.PI) / 4,
+                    tilesPerSide,
+                    tiles: Array.from({ length: tilesPerSide ** 2 }, () => ({
+                        dieIndex: randInt(0, count - 1),
+                        rotation: randInt(0, 3) * 90
+                    })),
+                    noise: Array.from({ length: NOISE_SIZE ** 2 }, Math.random)
+                };
+            }
+
+            // 9개를 한 번에 굴린다. 비교할 거리가 생기도록 모드는 서로 겹치지 않게 뽑는다.
+            function rollDice() {
+                state.batches.push({
+                    logos: shuffled(INTERACTION_MODES).slice(0, LOGO_COUNT).map(mode => fitLogo(createLogo(mode))),
+                    selectedIndex: 0
+                });
+                showBatch(state.batches.length - 1);
+            }
+
+            function showBatch(index) {
+                state.batchIndex = index;
+                btnPrev.disabled = index === 0;
+                btnNext.disabled = index === state.batches.length - 1;
+                batchPosition.textContent = `${index + 1} / ${state.batches.length}`;
+
+                renderAll();
+                selectLogo(currentBatch().selectedIndex);
+            }
+
+            // ---------------------------------------------------------
+            // 5-1. 9개 후보 그리드
+            // ---------------------------------------------------------
+            const thumbs = Array.from({ length: LOGO_COUNT }, (_, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'thumb canvas-stage studio-btn rounded-2xl overflow-hidden p-1.5 cursor-pointer';
+                button.addEventListener('click', () => selectLogo(index));
+
+                const thumbCanvas = document.createElement('canvas');
+                thumbCanvas.width = CANVAS_SIZE;
+                thumbCanvas.height = CANVAS_SIZE;
+                button.appendChild(thumbCanvas);
+                thumbGrid.appendChild(button);
+                return { button, canvas: thumbCanvas, ctx: thumbCanvas.getContext('2d', CONTEXT_OPTIONS) };
+            });
+
+            function renderAll() {
+                currentBatch().logos.forEach((logo, index) => {
+                    render(logo);
+                    const thumb = thumbs[index];
+                    thumb.ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                    thumb.ctx.drawImage(canvas, 0, 0);
+                    thumb.button.setAttribute('aria-label', `후보 ${index + 1}, ${logo.mode.label}, ${shapeLabels(logo)}`);
+                });
+                showSelected();
+            }
+
+            // 썸네일이 원본 해상도라 다시 계산하지 않고 그대로 복사한다.
+            function showSelected() {
+                ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                ctx.drawImage(thumbs[currentBatch().selectedIndex].canvas, 0, 0);
+            }
+
+            function selectLogo(index) {
+                currentBatch().selectedIndex = index;
+                thumbs.forEach((thumb, i) => thumb.button.setAttribute('aria-pressed', String(i === index)));
+
+                // 애니메이션 재트리거
+                canvas.classList.remove('canvas-refresh');
+                void canvas.offsetWidth;
+                canvas.classList.add('canvas-refresh');
+
+                showSelected();
+                updateMetadata();
+            }
+
+            // ---------------------------------------------------------
+            // 6. 색상 변경 (팔레트 순환 후 랜덤 컬러 생성)
+            // ---------------------------------------------------------
+            function changeColor() {
+                state.paletteIndex++;
+                if (state.paletteIndex < PALETTE.length) {
+                    state.currentColor = PALETTE[state.paletteIndex];
+                } else {
+                    const hue = randInt(0, 359);
+                    const sat = randInt(45, 85);
+                    const light = randInt(22, 48);
+                    state.currentColor = {
+                        name: '랜덤 컬러',
+                        hex: hslToHex(hue, sat, light)
+                    };
+                }
+                renderAll();
+                updateMetadata();
+            }
+
+            // ---------------------------------------------------------
+            // 7. 26가지 상호작용 모드 렌더링 엔진
+            // ---------------------------------------------------------
+            function render(logo) {
+                drawMode(logo);
+                if (!logo.mode.isTexture) polish(state.currentColor.hex);
+                centerInk();
+            }
+
+            function drawMode(logo) {
+                ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                offCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+                const fgHex = state.currentColor.hex;
+
+                switch (logo.mode.id) {
+                    case 'XOR': renderXOR(logo, fgHex); break;
+                    case 'METABALL': renderMetaball(logo, fgHex); break;
+                    case 'SUBTRACT': renderSubtract(logo, fgHex); break;
+                    case 'OUTLINE': renderOutline(logo, fgHex); break;
+                    case 'VORONOI': renderVoronoi(logo, fgHex); break;
+                    case 'HALFTONE': renderHalftone(logo, fgHex); break;
+                    case 'BRIDGES': renderBridges(logo, fgHex); break;
+                    case 'SLICE': renderSlice(logo, fgHex); break;
+                    case 'RIPPLES': renderRipples(logo, fgHex); break;
+                    case 'NODES': renderNodes(logo, fgHex); break;
+                    case 'BRUTAL': renderBrutal(logo, fgHex); break;
+                    case 'MOIRE': renderMoire(logo, fgHex); break;
+                    case 'LENS': renderLens(logo, fgHex); break;
+                    case 'BAUHAUS': renderBauhaus(logo, fgHex); break;
+                    case 'FIELD': renderField(logo, fgHex); break;
+                    case 'ROTATE': renderRotate(logo, fgHex); break;
+                    case 'TILE': renderTile(logo, fgHex); break;
+                    case 'CONTOUR': renderContour(logo, fgHex); break;
+                    case 'MIRROR': renderMirror(logo, fgHex); break;
+                    case 'SHIFT': renderShift(logo, fgHex); break;
+                    case 'INK': renderInk(logo, fgHex); break;
+                    case 'LAYER': renderLayer(logo, fgHex); break;
+                    case 'STRIPE': renderStripe(logo, fgHex); break;
+                    case 'HYBRID': renderHybrid(logo, fgHex); break;
+                    case 'NEST': renderNest(logo, fgHex); break;
+                    case 'MORPH': renderMorph(logo, fgHex); break;
+                }
+            }
+
+            // ---------------------------------------------------------
+            // 7-1. 다듬기
+            // ---------------------------------------------------------
+            const FIT_SIZE = 440;           // 로고의 긴 변을 맞출 크기(px)
+            const FIT_MAX_SCALE = 3;
+            const CORNER_BLUR = 3;          // 클수록 모서리가 둥글고 가는 틈이 메워진다(px)
+            const MIN_REGION_AREA = 400;    // 이보다 작은 조각은 지우고, 작은 구멍은 메운다(px²)
+
+            // 한 번 그려 보고 실제 크기를 잰 뒤 주사위를 키우거나 줄인다. 그림을 늘리는 게 아니라서 흐려지지 않는다.
+            function fitLogo(logo) {
+                drawMode(logo);
+                const bounds = inkBounds(ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data);
+                if (!bounds) return logo;
+
+                const { left, right, top, bottom } = bounds;
+                const scale = Math.min(FIT_MAX_SCALE, FIT_SIZE / Math.max(right - left, bottom - top, 1));
+                logo.dice.forEach(d => {
+                    d.x = CENTER + (d.x - (left + right) / 2) * scale;
+                    d.y = CENTER + (d.y - (top + bottom) / 2) * scale;
+                    d.radius *= scale;
+                });
+                return logo;
+            }
+
+            function polish(fgHex) {
+                // 살짝 흐린 뒤 다시 또렷하게 잘라 실금과 뾰족한 가시를 없앤다.
+                // 한 번만 하면 애매한 폭의 틈이 흐릿한 선으로 남으므로 두 번 거쳐 확실히 메우거나 남긴다.
+                for (let pass = 0; pass < 2; pass++) {
+                    offCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                    offCtx.save();
+                    offCtx.filter = `blur(${CORNER_BLUR}px)`;
+                    offCtx.drawImage(canvas, 0, 0);
+                    offCtx.restore();
+                    drawThresholded(fgHex, () => 0);
+                }
+
+                const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const { r, g, b } = hexToRgb(fgHex);
+                replaceSmallRegions(imgData.data, alpha => alpha > 0, [0, 0, 0, 0]);
+                replaceSmallRegions(imgData.data, alpha => alpha < 255, [r, g, b, 255]);
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            // isInside를 만족하는 픽셀 덩어리 중 너무 작은 것을 rgba로 덮는다. 가장 큰 덩어리는 작아도 남긴다.
+            function replaceSmallRegions(data, isInside, rgba) {
+                const pixelCount = CANVAS_SIZE * CANVAS_SIZE;
+                const isVisited = new Uint8Array(pixelCount);
+                const queue = new Int32Array(pixelCount);   // 덩어리별 픽셀이 차례로 이어서 쌓인다
+                const regions = [];
+                let tail = 0;
+
+                const visit = pixel => {
+                    if (isVisited[pixel] || !isInside(data[pixel * 4 + 3])) return;
+                    isVisited[pixel] = 1;
+                    queue[tail++] = pixel;
+                };
+
+                for (let start = 0; start < pixelCount; start++) {
+                    const first = tail;
+                    visit(start);
+                    for (let head = first; head < tail; head++) {
+                        const pixel = queue[head];
+                        const x = pixel % CANVAS_SIZE;
+                        if (x > 0) visit(pixel - 1);
+                        if (x < CANVAS_SIZE - 1) visit(pixel + 1);
+                        if (pixel >= CANVAS_SIZE) visit(pixel - CANVAS_SIZE);
+                        if (pixel < pixelCount - CANVAS_SIZE) visit(pixel + CANVAS_SIZE);
+                    }
+                    if (tail > first) regions.push({ first, end: tail, area: tail - first });
+                }
+
+                const largestArea = Math.max(...regions.map(region => region.area));
+                regions
+                    .filter(region => region.area < MIN_REGION_AREA && region.area < largestArea)
+                    .forEach(region => {
+                        for (let i = region.first; i < region.end; i++) data.set(rgba, queue[i] * 4);
+                    });
+            }
+
+            function inkBounds(data) {
+                let left = CANVAS_SIZE, right = -1, top = CANVAS_SIZE, bottom = -1;
+                for (let y = 0; y < CANVAS_SIZE; y++) {
+                    for (let x = 0; x < CANVAS_SIZE; x++) {
+                        if (data[(y * CANVAS_SIZE + x) * 4 + 3] === 0) continue;
+                        left = Math.min(left, x);
+                        right = Math.max(right, x);
+                        top = Math.min(top, y);
+                        bottom = y;
+                    }
+                }
+                return right < 0 ? null : { left, right, top, bottom };
+            }
+
+            // 렌즈나 바우하우스처럼 일부만 남는 모드도 한가운데 오도록, 실제로 그려진 영역 기준으로 옮긴다
+            function centerInk() {
+                const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const bounds = inkBounds(imgData.data);
+                if (!bounds) return;
+
+                const dx = Math.round((CANVAS_SIZE - 1 - bounds.left - bounds.right) / 2);
+                const dy = Math.round((CANVAS_SIZE - 1 - bounds.top - bounds.bottom) / 2);
+                ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                ctx.putImageData(imgData, dx, dy);
+            }
+
+            /**
+             * 모드 1: XOR (홀수/짝수 겹침 반전)
+             * - A 방식(ODD): 1번=채움, 2번=투명, 3번=채움...
+             * - B 방식(EVEN): 외곽 원/바탕 반전 효과로 짝수/홀수 우선순위 반전
+             */
+            function renderXOR(logo, fgHex) {
+                offCtx.save();
+                offCtx.globalCompositeOperation = 'xor';
+                offCtx.fillStyle = fgHex;
+
+                if (logo.xorParity === 'EVEN') {
+                    // 반전 극성: 주사위들이 놓인 전체 영역을 감싸는 베이스 링을 먼저 채우고 XOR
+                    const outerRadius = 250;
+                    offCtx.beginPath();
+                    offCtx.arc(CENTER, CENTER, outerRadius, 0, Math.PI * 2);
+                    offCtx.fill();
+                }
+
+                logo.dice.forEach(d => {
+                    offCtx.fill(diePath(d));
+                });
+
+                offCtx.restore();
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 2: 메타볼 (Metaball - 액체 방울처럼 부드럽게 융합)
+             * 오프스크린 캔버스에서 블러 처리 후 알파 임계값(Threshold)을 적용해 매끈한 외곽선 생성
+             */
+            function renderMetaball(logo, fgHex) {
+                // 부드러운 연결을 위해 원을 블러 필터로 렌더링
+                offCtx.save();
+                offCtx.filter = 'blur(18px)';
+                offCtx.fillStyle = '#000000';
+
+                logo.dice.forEach(d => {
+                    offCtx.fill(diePath(d, d.radius * 0.92));
+                });
+                offCtx.restore();
+
+                drawThresholded(fgHex, () => 0);
+            }
+
+            // offCanvas의 흐린 알파를 임계값으로 잘라 또렷한 외곽선으로 만든다 (안티앨리어싱을 위해 좁은 구간만 부드럽게 처리).
+            // alphaOffset(x, y)로 위치마다 알파를 더하거나 빼면 외곽선이 그만큼 번지거나 파인다.
+            function drawThresholded(fgHex, alphaOffset) {
+                const rgb = hexToRgb(fgHex);
+                const imgData = offCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const data = imgData.data;
+                const threshold = 135;
+                const feather = 18;
+
+                for (let y = 0; y < CANVAS_SIZE; y++) {
+                    for (let x = 0; x < CANVAS_SIZE; x++) {
+                        const i = (y * CANVAS_SIZE + x) * 4;
+                        if (data[i + 3] === 0) continue;
+
+                        const alpha = data[i + 3] + alphaOffset(x, y);
+                        const coverage = (alpha - (threshold - feather)) / (feather * 2);
+                        data[i] = rgb.r;
+                        data[i + 1] = rgb.g;
+                        data[i + 2] = rgb.b;
+                        data[i + 3] = Math.round(Math.min(1, Math.max(0, coverage)) * 255);
+                    }
+                }
+
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            /**
+             * 모드 3: 차집합 (Cookie-cutter)
+             * 큰 원들을 위주로 먼저 채우고, 후속 원들이 destination-out으로 깔끔하게 파냄
+             */
+            function renderSubtract(logo, fgHex) {
+                offCtx.save();
+                
+                // 반지름이 큰 원부터 그리면 쿠키커터 효과가 로고처럼 안정적으로 나옴
+                const sorted = [...logo.dice].sort((a, b) => b.radius - a.radius);
+
+                sorted.forEach((d, idx) => {
+                    if (idx === 0 || !d.isCut) {
+                        offCtx.globalCompositeOperation = 'source-over';
+                        offCtx.fillStyle = fgHex;
+                    } else {
+                        offCtx.globalCompositeOperation = 'destination-out';
+                        offCtx.fillStyle = '#000000';
+                    }
+
+                    offCtx.fill(diePath(d));
+                });
+
+                offCtx.restore();
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 4: 선 교차 (Outline Intersection / 기하학적 동심원)
+             */
+            function renderOutline(logo, fgHex) {
+                ctx.save();
+                ctx.strokeStyle = fgHex;
+                ctx.lineCap = 'round';
+
+                logo.dice.forEach((d, idx) => {
+                    const meta = logo.seedRandoms[idx] || { lineWidth: 8, rings: 1, dashed: false };
+                    const step = Math.max(18, d.radius / (meta.rings + 0.5));
+
+                    for (let r = 0; r < meta.rings; r++) {
+                        const currentRadius = d.radius - r * step;
+                        if (currentRadius < 12) continue;
+
+                        ctx.lineWidth = r === 0 ? meta.lineWidth : Math.max(3, meta.lineWidth * 0.6);
+                        ctx.setLineDash(meta.dashed && r === 0 ? [16, 12] : []);
+
+                        ctx.stroke(diePath(d, currentRadius));
+                    }
+                });
+
+                ctx.restore();
+            }
+
+            /**
+             * 모드 5: 보로노이 분할 (Voronoi Cells)
+             * 원들의 합집합 내부를 각 주사위 중심 기준 보로노이 셀로 나누고 경계에 틈을 둠
+             */
+            function renderVoronoi(logo, fgHex) {
+                const rgb = hexToRgb(fgHex);
+                logo.dice.forEach(d => offCtx.fill(diePath(d)));
+                const imgData = offCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const data = imgData.data;
+                const gapThreshold = 6.5;
+
+                for (let y = 0; y < CANVAS_SIZE; y++) {
+                    for (let x = 0; x < CANVAS_SIZE; x++) {
+                        const idx = (y * CANVAS_SIZE + x) * 4;
+                        if (data[idx + 3] === 0) continue;
+
+                        let d1 = Infinity;
+                        let d2 = Infinity;
+                        for (let i = 0; i < logo.dice.length; i++) {
+                            const die = logo.dice[i];
+                            const dist = Math.hypot(x - die.x, y - die.y);
+                            if (dist < d1) {
+                                d2 = d1;
+                                d1 = dist;
+                            } else if (dist < d2) {
+                                d2 = dist;
+                            }
+                        }
+
+                        data[idx] = rgb.r;
+                        data[idx + 1] = rgb.g;
+                        data[idx + 2] = rgb.b;
+                        if (d2 - d1 <= gapThreshold) data[idx + 3] = 0;
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            /**
+             * 모드 6: 하프톤 도트 (Halftone Grid)
+             * 겹치는 원의 필드 밀도에 따라 도트 크기가 커지는 도트 매트릭스
+             */
+            function renderHalftone(logo, fgHex) {
+                const step = 18;
+                const paths = logo.dice.map(d => diePath(d));
+                ctx.save();
+                ctx.fillStyle = fgHex;
+
+                for (let y = step / 2; y < CANVAS_SIZE; y += step) {
+                    for (let x = step / 2; x < CANVAS_SIZE; x += step) {
+                        let density = 0;
+                        for (let i = 0; i < logo.dice.length; i++) {
+                            const d = logo.dice[i];
+                            if (ctx.isPointInPath(paths[i], x, y)) {
+                                const dist = Math.hypot(x - d.x, y - d.y);
+                                density += Math.max(0, 1 - dist / d.radius) * 0.9 + 0.35;
+                            }
+                        }
+                        if (density > 0.15) {
+                            const r = Math.min(step * 0.46, density * step * 0.32);
+                            ctx.beginPath();
+                            ctx.arc(x, y, r, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+                ctx.restore();
+            }
+
+            /**
+             * 모드 7: 네거티브 브릿지 (Tangent Bridges)
+             * 가까운 원끼리 굵은 기하학적 캡슐/브릿지로 매끈하게 연결
+             */
+            function renderBridges(logo, fgHex) {
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                ctx.strokeStyle = fgHex;
+                ctx.lineCap = 'round';
+
+                // 가까운 쌍 연결
+                for (let i = 0; i < logo.dice.length; i++) {
+                    for (let j = i + 1; j < logo.dice.length; j++) {
+                        const a = logo.dice[i];
+                        const b = logo.dice[j];
+                        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                        if (dist < a.radius + b.radius + 95) {
+                            ctx.lineWidth = Math.max(16, Math.min(a.radius, b.radius) * 0.55);
+                            ctx.beginPath();
+                            ctx.moveTo(a.x, a.y);
+                            ctx.lineTo(b.x, b.y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // 본체 원 그리기
+                logo.dice.forEach(d => {
+                    ctx.fill(diePath(d, d.radius * 0.86));
+                });
+
+                ctx.restore();
+            }
+
+            /**
+             * 모드 8: 슬라이스 컷 (Diagonal Slice)
+             * 합쳐진 원을 대각선 또는 수평 네거티브 스페이스 스트라이프로 절단
+             */
+            function renderSlice(logo, fgHex) {
+                offCtx.save();
+                offCtx.fillStyle = fgHex;
+                logo.dice.forEach(d => {
+                    offCtx.fill(diePath(d));
+                });
+
+                const sliceAngle = logo.seedRandoms[0] ? logo.seedRandoms[0].sliceAngle : -Math.PI / 4;
+                offCtx.translate(CENTER, CENTER);
+                offCtx.rotate(sliceAngle);
+                offCtx.globalCompositeOperation = 'destination-out';
+                for (let y = -CANVAS_SIZE; y < CANVAS_SIZE; y += 26) {
+                    offCtx.fillRect(-CANVAS_SIZE, y, CANVAS_SIZE * 2, 10);
+                }
+                offCtx.restore();
+
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 9: 동심원 파동 (Concentric Ripples)
+             * 각 주사위 중심에서 퍼져나가는 동심원이 XOR로 상호작용
+             */
+            function renderRipples(logo, fgHex) {
+                offCtx.save();
+                offCtx.globalCompositeOperation = 'xor';
+                offCtx.strokeStyle = fgHex;
+                offCtx.lineWidth = 7;
+
+                logo.dice.forEach(d => {
+                    for (let r = d.radius; r >= 12; r -= 22) {
+                        offCtx.stroke(diePath(d, r));
+                    }
+                });
+                offCtx.restore();
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 10: 네트워크 노드 (Node Graph)
+             * 원들을 두꺼운 링 노드로 바꾸고 가까운 쌍을 직선으로 연결, 내부는 투명하게 펀칭
+             */
+            function renderNodes(logo, fgHex) {
+                offCtx.save();
+                offCtx.strokeStyle = fgHex;
+                offCtx.fillStyle = fgHex;
+                offCtx.lineWidth = 10;
+
+                // 연결선
+                for (let i = 0; i < logo.dice.length; i++) {
+                    for (let j = i + 1; j < logo.dice.length; j++) {
+                        const a = logo.dice[i];
+                        const b = logo.dice[j];
+                        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                        if (dist < (a.radius + b.radius) * 1.15) {
+                            offCtx.beginPath();
+                            offCtx.moveTo(a.x, a.y);
+                            offCtx.lineTo(b.x, b.y);
+                            offCtx.stroke();
+                        }
+                    }
+                }
+
+                // 외부 링 노드
+                logo.dice.forEach(d => {
+                    offCtx.fill(diePath(d, Math.max(24, d.radius * 0.65)));
+                });
+
+                // 내부 펀칭
+                offCtx.globalCompositeOperation = 'destination-out';
+                logo.dice.forEach(d => {
+                    offCtx.fill(diePath(d, Math.max(10, d.radius * 0.36)));
+                });
+
+                offCtx.restore();
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 11: 브루탈리즘 블록 (Chunky Grid)
+             * XOR 원의 형태를 굵은 정사각형 아키텍처 블록으로 양자화
+             */
+            function renderBrutal(logo, fgHex) {
+                renderXOR(logo, fgHex);
+                const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const data = imgData.data;
+
+                ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                ctx.save();
+                ctx.fillStyle = fgHex;
+
+                const blockSize = 24;
+                const gap = 3;
+                for (let y = 0; y < CANVAS_SIZE; y += blockSize) {
+                    for (let x = 0; x < CANVAS_SIZE; x += blockSize) {
+                        const sx = Math.min(CANVAS_SIZE - 1, Math.floor(x + blockSize / 2));
+                        const sy = Math.min(CANVAS_SIZE - 1, Math.floor(y + blockSize / 2));
+                        const alpha = data[(sy * CANVAS_SIZE + sx) * 4 + 3];
+                        if (alpha > 120) {
+                            ctx.fillRect(x + gap / 2, y + gap / 2, blockSize - gap, blockSize - gap);
+                        }
+                    }
+                }
+                ctx.restore();
+            }
+
+            /**
+             * 모드 12: 모아레 간섭 (Moiré Hatching)
+             * 각 원 내부를 서로 다른 각도의 평행선으로 채워 겹치는 곳에 시각적 간섭 패턴 생성
+             */
+            function renderMoire(logo, fgHex) {
+                ctx.save();
+                ctx.strokeStyle = fgHex;
+                ctx.lineWidth = 3.5;
+
+                logo.dice.forEach((d, idx) => {
+                    const angle = (logo.seedRandoms[idx] ? logo.seedRandoms[idx].angle : (idx * Math.PI) / 5);
+                    ctx.save();
+                    ctx.clip(diePath(d));
+
+                    ctx.translate(d.x, d.y);
+                    ctx.rotate(angle);
+                    const step = 11;
+                    const reach = d.radius * d.shape.extent + 10;
+                    for (let y = -reach; y <= reach; y += step) {
+                        ctx.beginPath();
+                        ctx.moveTo(-reach, y);
+                        ctx.lineTo(reach, y);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                });
+
+                ctx.restore();
+            }
+
+            /**
+             * 모드 13: 렌즈 교집합 (Lens Intersection)
+             * 2개 이상의 원이 겹치는 렌즈/꽃잎 영역만 강조 (겹침이 없으면 XOR 폴백)
+             */
+            function renderLens(logo, fgHex) {
+                // offCanvas에는 지금까지 그린 도형의 합집합. 새 도형과 겹친 부분만 본 캔버스에 남긴다.
+                offCtx.fillStyle = fgHex;
+                logo.dice.forEach(d => {
+                    const path = diePath(d);
+                    ctx.save();
+                    ctx.clip(path);
+                    ctx.drawImage(offCanvas, 0, 0);
+                    ctx.restore();
+                    offCtx.fill(path);
+                });
+
+                const data = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+                let overlapPixels = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                    if (data[i] > 0) overlapPixels++;
+                }
+
+                if (overlapPixels <= 100) {
+                    ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                    offCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                    renderXOR(logo, fgHex);
+                }
+            }
+
+            /**
+             * 모드 14: 바우하우스 아크 (Bauhaus Arcs)
+             * 각 주사위를 랜덤 회전된 1/4원 또는 반원 모더니즘 아크로 조합
+             */
+            function renderBauhaus(logo, fgHex) {
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                ctx.strokeStyle = fgHex;
+                ctx.lineWidth = 14;
+
+                logo.dice.forEach((d, idx) => {
+                    const meta = logo.seedRandoms[idx] || { bauhausStart: 0, bauhausSpan: Math.PI / 2, bauhausFilled: true };
+                    // 도형을 1/4 또는 절반 부채꼴 창으로 잘라낸다
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(d.x, d.y);
+                    ctx.arc(d.x, d.y, CANVAS_SIZE, meta.bauhausStart, meta.bauhausStart + meta.bauhausSpan);
+                    ctx.clip();
+                    if (meta.bauhausFilled) {
+                        ctx.fill(diePath(d, d.radius * 0.9));
+                    } else {
+                        ctx.stroke(diePath(d, d.radius * 0.85));
+                    }
+                    ctx.restore();
+                });
+                ctx.restore();
+            }
+
+            /**
+             * 모드 15: 크로스해칭 필드 (Overlap Field)
+             * 겹침 횟수에 따라 밀도 변화 (1x: 외곽선, 2x: 대각선 해칭, 3x+: 완전 채움)
+             */
+            function renderField(logo, fgHex) {
+                const rgb = hexToRgb(fgHex);
+
+                // 도형마다 알파를 같은 양씩 더해, 픽셀의 알파값으로 겹침 횟수를 센다 (최대 10개 x 25 < 255)
+                const alphaPerLayer = 25;
+                offCtx.save();
+                offCtx.globalCompositeOperation = 'lighter';
+                offCtx.fillStyle = `rgba(0, 0, 0, ${alphaPerLayer / 255})`;
+
+                // 안쪽 4px 외곽선 (선 폭 8 중 바깥 절반은 clip으로 제거)
+                ctx.save();
+                ctx.lineWidth = 8;
+                logo.dice.forEach(d => {
+                    const path = diePath(d);
+                    offCtx.fill(path);
+                    ctx.save();
+                    ctx.clip(path);
+                    ctx.stroke(path);
+                    ctx.restore();
+                });
+                ctx.restore();
+                offCtx.restore();
+
+                const layers = offCtx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE).data;
+                const imgData = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const data = imgData.data;
+
+                for (let y = 0; y < CANVAS_SIZE; y++) {
+                    for (let x = 0; x < CANVAS_SIZE; x++) {
+                        const idx = (y * CANVAS_SIZE + x) * 4;
+                        const count = Math.round(layers[idx + 3] / alphaPerLayer);
+
+                        data[idx] = rgb.r;
+                        data[idx + 1] = rgb.g;
+                        data[idx + 2] = rgb.b;
+                        if (count === 2) {
+                            data[idx + 3] = ((x + y) % 10) < 4 ? 255 : 0;
+                        } else if (count >= 3) {
+                            data[idx + 3] = 255;
+                        }
+                    }
+                }
+                ctx.putImageData(imgData, 0, 0);
+            }
+
+            /**
+             * 모드 16: 회전 대칭 (Rotate)
+             * 덩어리 하나를 중심 둘레로 3~6번 돌려 찍고, 겹친 곳은 반전
+             */
+            function renderRotate(logo, fgHex) {
+                const path = logoPath(logo);
+                ctx.save();
+                ctx.globalCompositeOperation = 'xor';
+                ctx.fillStyle = fgHex;
+                for (let i = 0; i < logo.rotateCopies; i++) {
+                    ctx.save();
+                    ctx.translate(CENTER, CENTER);
+                    ctx.rotate((i * Math.PI * 2) / logo.rotateCopies);
+                    ctx.translate(0, -120);
+                    ctx.scale(0.55, 0.55);
+                    ctx.translate(-CENTER, -CENTER);
+                    ctx.fill(path);
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+
+            /**
+             * 모드 17: 격자 타일 (Tile)
+             * 주사위에서 나온 도형을 2x2 또는 3x3 칸에 90도씩 돌려 채움
+             */
+            function renderTile(logo, fgHex) {
+                const cell = 480 / logo.tilesPerSide;
+                const start = CENTER - 240;
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                logo.tiles.forEach((tile, i) => {
+                    const left = start + (i % logo.tilesPerSide) * cell;
+                    const top = start + Math.floor(i / logo.tilesPerSide) * cell;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(left, top, cell, cell);
+                    ctx.clip();
+                    ctx.fill(diePath({
+                        shape: logo.dice[tile.dieIndex].shape,
+                        rotation: tile.rotation,
+                        radius: cell / 2,
+                        x: left + cell / 2,
+                        y: top + cell / 2
+                    }));
+                    ctx.restore();
+                });
+                ctx.restore();
+            }
+
+            /**
+             * 모드 18: 겹테두리 (Contour)
+             * 합쳐진 실루엣을 따라 같은 간격의 띠를 바깥으로 겹겹이 두름
+             */
+            function renderContour(logo, fgHex) {
+                const bandWidth = 18;
+                const bands = 4;        // 짝수라야 가장 바깥이 채운 띠로 끝난다
+                const path = logoPath(logo);
+
+                offCtx.save();
+                offCtx.translate(CENTER, CENTER);
+                offCtx.scale(0.72, 0.72);
+                offCtx.translate(-CENTER, -CENTER);
+                offCtx.lineJoin = 'round';
+                offCtx.fillStyle = fgHex;
+                offCtx.strokeStyle = fgHex;
+                for (let band = bands; band >= 0; band--) {
+                    offCtx.globalCompositeOperation = band % 2 === 0 ? 'source-over' : 'destination-out';
+                    offCtx.fill(path);
+                    if (band > 0) {
+                        offCtx.lineWidth = band * bandWidth * 2;
+                        offCtx.stroke(path);
+                    }
+                }
+                offCtx.restore();
+                ctx.drawImage(offCanvas, 0, 0);
+            }
+
+            /**
+             * 모드 19: 데칼코마니 (Mirror)
+             * XOR 형태의 왼쪽 절반을 오른쪽에 접어 찍음
+             */
+            function renderMirror(logo, fgHex) {
+                offCtx.save();
+                offCtx.globalCompositeOperation = 'xor';
+                offCtx.fillStyle = fgHex;
+                logo.dice.forEach(d => offCtx.fill(diePath(d)));
+                offCtx.restore();
+
+                ctx.save();
+                ctx.drawImage(offCanvas, 0, 0, CENTER, CANVAS_SIZE, 0, 0, CENTER, CANVAS_SIZE);
+                ctx.translate(CANVAS_SIZE, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(offCanvas, 0, 0, CENTER, CANVAS_SIZE, 0, 0, CENTER, CANVAS_SIZE);
+                ctx.restore();
+            }
+
+            /**
+             * 모드 20: 어긋난 절단 (Shift)
+             * 덩어리를 중심을 지나는 직선으로 잘라 두 조각을 반대 방향으로 밀어냄
+             */
+            function renderShift(logo, fgHex) {
+                const slide = 45;
+                const path = logoPath(logo);
+                ctx.fillStyle = fgHex;
+                [-1, 1].forEach(side => {
+                    ctx.save();
+                    ctx.translate(CENTER, CENTER);
+                    ctx.rotate(logo.cutAngle);
+                    ctx.beginPath();
+                    // 두 조각을 1px 겹쳐야 절단선에 실금이 생기지 않는다
+                    ctx.rect(-CANVAS_SIZE, side < 0 ? -CANVAS_SIZE : -1, CANVAS_SIZE * 2, CANVAS_SIZE);
+                    ctx.clip();
+                    ctx.translate(side * slide, 0);
+                    ctx.rotate(-logo.cutAngle);
+                    ctx.scale(0.85, 0.85);
+                    ctx.translate(-CENTER, -CENTER);
+                    ctx.fill(path, 'evenodd');
+                    ctx.restore();
+                });
+            }
+
+            /**
+             * 모드 21: 잉크 번짐 (Ink)
+             * 흐리게 그린 덩어리의 외곽선을 노이즈로 흔들어 종이에 번진 잉크처럼 만듦
+             */
+            function renderInk(logo, fgHex) {
+                offCtx.save();
+                offCtx.filter = 'blur(26px)';
+                offCtx.fillStyle = '#000000';
+                offCtx.fill(logoPath(logo), 'evenodd');
+                offCtx.restore();
+
+                // 큰 굴곡과 잔 굴곡을 섞는다
+                drawThresholded(fgHex, (x, y) =>
+                    (sampleNoise(logo.noise, x / 44, y / 44) - 0.5) * 190 +
+                    (sampleNoise(logo.noise, x / 13, y / 13) - 0.5) * 90);
+            }
+
+            // 난수 격자를 부드럽게 보간해 0~1 값을 돌려준다
+            function sampleNoise(noise, x, y) {
+                const x0 = Math.floor(x);
+                const y0 = Math.floor(y);
+                const smooth = v => v * v * (3 - 2 * v);
+                const fx = smooth(x - x0);
+                const fy = smooth(y - y0);
+                const at = (cx, cy) => noise[(cy % NOISE_SIZE) * NOISE_SIZE + (cx % NOISE_SIZE)];
+                const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+                const bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
+                return top * (1 - fy) + bottom * fy;
+            }
+
+            /**
+             * 모드 22: 틈 두고 포개기 (Layer)
+             * 큰 도형부터 쌓되, 위에 놓이는 도형 둘레를 파내 종이를 겹친 것처럼 보이게 함
+             */
+            function renderLayer(logo, fgHex) {
+                const gap = 13;
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                ctx.lineWidth = gap * 2;
+                [...logo.dice].sort((a, b) => b.radius - a.radius).forEach(d => {
+                    const path = diePath(d);
+                    ctx.globalCompositeOperation = 'destination-out';
+                    ctx.stroke(path);
+                    ctx.globalCompositeOperation = 'source-over';
+                    ctx.fill(path);
+                });
+                ctx.restore();
+            }
+
+            /**
+             * 모드 23: 겹침 줄무늬 (Stripe)
+             * 도형은 꽉 채우고, 두 도형이 겹친 곳에만 줄무늬를 파냄
+             */
+            function renderStripe(logo, fgHex) {
+                const period = 26;
+                const paths = logo.dice.map(d => diePath(d));
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                ctx.fill(logoPath(logo));
+                ctx.globalCompositeOperation = 'destination-out';
+                paths.forEach((a, i) => paths.slice(i + 1).forEach(b => {
+                    ctx.save();
+                    ctx.clip(a);
+                    ctx.clip(b);
+                    ctx.translate(CENTER, CENTER);
+                    ctx.rotate(logo.cutAngle);
+                    for (let y = -CANVAS_SIZE; y < CANVAS_SIZE; y += period) {
+                        ctx.fillRect(-CANVAS_SIZE, y, CANVAS_SIZE * 2, period / 2);
+                    }
+                    ctx.restore();
+                }));
+                ctx.restore();
+            }
+
+            /**
+             * 모드 24: 조각 합체 (Hybrid)
+             * 모든 도형을 한 중심에 놓고 주사위 수만큼 부채꼴로 나눠, 조각마다 다른 도형을 보여줌
+             */
+            function renderHybrid(logo, fgHex) {
+                const radius = 225 / Math.max(...logo.dice.map(d => d.shape.extent));
+                const span = (Math.PI * 2) / logo.dice.length;
+                const overlap = 0.005;  // 조각 사이 실금 방지(라디안)
+                ctx.save();
+                ctx.fillStyle = fgHex;
+                logo.dice.forEach((d, i) => {
+                    const start = logo.cutAngle + i * span;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(CENTER, CENTER);
+                    ctx.arc(CENTER, CENTER, CANVAS_SIZE, start - overlap, start + span + overlap);
+                    ctx.clip();
+                    ctx.fill(diePath({ ...d, x: CENTER, y: CENTER }, radius));
+                    ctx.restore();
+                });
+                ctx.restore();
+            }
+
+            /**
+             * 모드 25: 겹겹이 넣기 (Nest)
+             * 도형 안에 다음 도형을 점점 작게 넣으며 채움과 비움을 번갈아 반복
+             */
+            function renderNest(logo, fgHex) {
+                const shrink = 0.64;
+                ctx.save();
+                ctx.globalCompositeOperation = 'xor';
+                ctx.fillStyle = fgHex;
+                logo.dice.forEach((d, i) => {
+                    const radius = (225 / d.shape.extent) * shrink ** i;
+                    ctx.fill(diePath({ ...d, x: CENTER, y: CENTER }, radius));
+                });
+                ctx.restore();
+            }
+
+            /**
+             * 모드 26: 도형 변신 (Morph)
+             * 첫 도형이 마지막 도형으로 변해 가는 중간 모양들을 겹쳐 띠를 만듦
+             */
+            function renderMorph(logo, fgHex) {
+                const steps = 7;
+                const place = d => {
+                    const matrix = new DOMMatrix().translate(d.x, d.y).rotate(d.rotation).scale(d.radius);
+                    return d.shape.outline.map(point => matrix.transformPoint(point));
+                };
+                const from = place(logo.dice[0]);
+                const to = place(logo.dice[logo.dice.length - 1]);
+
+                const path = new Path2D();
+                for (let step = 0; step <= steps; step++) {
+                    const ratio = step / steps;
+                    const polygon = new Path2D();
+                    from.forEach((point, i) => {
+                        polygon.lineTo(point.x + (to[i].x - point.x) * ratio, point.y + (to[i].y - point.y) * ratio);
+                    });
+                    polygon.closePath();
+                    path.addPath(polygon);
+                }
+                ctx.fillStyle = fgHex;
+                ctx.fill(path, 'evenodd');
+            }
+
+            // ---------------------------------------------------------
+            // 8. 메타데이터 UI 업데이트
+            // ---------------------------------------------------------
+            function shapeLabels(logo) {
+                return [...new Set(logo.dice.map(d => d.shape.label))].join(', ');
+            }
+
+            function updateMetadata() {
+                const { logos, selectedIndex } = currentBatch();
+                const logo = logos[selectedIndex];
+                const values = logo.dice.map(d => d.value).join(', ');
+                metaShape.innerHTML = `도형 <strong class="text-zinc-800">${shapeLabels(logo)}</strong> ${logo.isAligned ? '정렬' : '자유'}`;
+                metaDice.innerHTML = `주사위 ${logo.dice.length}개 <strong class="text-zinc-800">[${values}]</strong>`;
+
+                let modeText = logo.mode.label;
+                if (logo.mode.id === 'XOR') {
+                    modeText += logo.xorParity === 'ODD' ? ' (홀수)' : ' (반전)';
+                }
+                metaMode.innerHTML = `모드 <strong class="text-zinc-800">${modeText}</strong>`;
+
+                colorDot.style.backgroundColor = state.currentColor.hex;
+                metaColor.innerHTML = `
+                    <span class="inline-block w-2.5 h-2.5 rounded-full border border-black/10" style="background-color: ${state.currentColor.hex};"></span>
+                    <strong class="text-zinc-800">${state.currentColor.name}</strong>
+                    <span class="text-zinc-400 font-normal">${state.currentColor.hex}</span>
+                `;
+            }
+
+            // ---------------------------------------------------------
+            // 9. 투명 배경 PNG, SVG 다운로드
+            // ---------------------------------------------------------
+            function saveFile(href, extension) {
+                const { logos, selectedIndex } = currentBatch();
+                const link = document.createElement('a');
+                const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, '');
+                link.download = `dice-logo-${logos[selectedIndex].mode.id.toLowerCase()}-${timestamp}.${extension}`;
+                link.href = href;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+
+            function downloadTransparentPNG() {
+                try {
+                    saveFile(canvas.toDataURL('image/png'), 'png');
+                    showToast('투명 배경 PNG가 다운로드되었습니다.');
+                } catch (err) {
+                    console.error('PNG export failed:', err);
+                    showToast('이미지 저장 중 오류가 발생했습니다.');
+                }
+            }
+
+            function downloadSVG() {
+                try {
+                    const url = URL.createObjectURL(new Blob([buildSVG()], { type: 'image/svg+xml' }));
+                    saveFile(url, 'svg');
+                    // 다운로드가 시작되기 전에 주소를 없애면 저장이 실패할 수 있어 잠시 뒤에 정리한다
+                    setTimeout(() => URL.revokeObjectURL(url), 10000);
+                    showToast('SVG가 다운로드되었습니다.');
+                } catch (err) {
+                    console.error('SVG export failed:', err);
+                    showToast('SVG 저장 중 오류가 발생했습니다.');
+                }
+            }
+
+            // ---------------------------------------------------------
+            // 9-1. SVG 변환: 화면의 로고에서 외곽선을 따 직선과 베지어 곡선으로 바꾼다
+            // ---------------------------------------------------------
+            const LINE_TOLERANCE = 0.25;    // 직선으로 볼 수 있는 최대 오차(px)
+            const CURVE_TOLERANCE = 0.35;   // 곡선이 외곽선에서 벗어나도 되는 최대 오차(px)
+            const CORNER_REACH = 4;         // 모서리를 판단할 때 앞뒤로 살펴볼 점 개수
+            const CORNER_ANGLE = Math.PI / 5;
+            const MIN_CORNER_LOOP = 36;     // 이보다 짧은 외곽선은 작은 점이라, 모서리를 찾으면 오히려 각져 보인다
+            const MIN_LOOP_POINTS = 6;      // 이보다 짧은 외곽선은 눈에 안 보이는 티끌이라 버린다
+
+            const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
+            const subtract = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+            const multiply = (a, k) => ({ x: a.x * k, y: a.y * k });
+            const dot = (a, b) => a.x * b.x + a.y * b.y;
+            const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+            const normalize = a => multiply(a, 1 / (Math.hypot(a.x, a.y) || 1));
+
+            function buildSVG() {
+                const { logos, selectedIndex } = currentBatch();
+                // 다듬기를 거친 로고는 모든 모서리가 이미 둥글어서, 모서리로 끊으면 오히려 각진 자국이 남는다
+                const hasSharpCorners = Boolean(logos[selectedIndex].mode.isTexture);
+                const { data } = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+                const d = traceOutlines(data)
+                    .filter(loop => loop.length >= MIN_LOOP_POINTS)
+                    .map(loop => loopToPath(loop, hasSharpCorners && loop.length >= MIN_CORNER_LOOP))
+                    .join('');
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}">` +
+                    `<path fill="${state.currentColor.hex}" fill-rule="evenodd" d="${d}"/></svg>`;
+            }
+
+            // 마칭 스퀘어. 알파가 절반이 되는 지점을 픽셀 사이까지 계산해 닫힌 외곽선들을 돌려준다.
+            function traceOutlines(data) {
+                const level = 127.5;
+                const alphaAt = (x, y) => data[(y * CANVAS_SIZE + x) * 4 + 3];
+
+                // 네 모서리(좌상 1, 우상 2, 우하 4, 좌하 8)의 안팎에 따라 외곽선이 지나는 변의 쌍
+                const T = 0, R = 1, B = 2, L = 3;
+                const SEGMENTS = [
+                    [], [[L, T]], [[T, R]], [[L, R]], [[R, B]], [[L, T], [R, B]], [[T, B]], [[L, B]],
+                    [[B, L]], [[B, T]], [[T, R], [B, L]], [[B, R]], [[R, L]], [[R, T]], [[T, L]], []
+                ];
+                // 대각선으로만 마주 본 칸에서 가운데가 채워져 있으면 두 조각을 이어 준다
+                const JOINED = { 5: [[R, T], [L, B]], 10: [[T, L], [B, R]] };
+
+                const next = new Map();
+                const points = new Map();
+                for (let y = 0; y < CANVAS_SIZE - 1; y++) {
+                    for (let x = 0; x < CANVAS_SIZE - 1; x++) {
+                        const a = alphaAt(x, y), b = alphaAt(x + 1, y), c = alphaAt(x + 1, y + 1), d = alphaAt(x, y + 1);
+                        const cell = (a > level) + (b > level) * 2 + (c > level) * 4 + (d > level) * 8;
+                        if (cell === 0 || cell === 15) continue;
+
+                        // 이웃한 칸이 같은 변에 같은 번호를 쓰도록 변마다 고유 번호를 준다
+                        const cross = (from, to) => (level - from) / (to - from);
+                        const edge = side => {
+                            const id = [
+                                2 * (y * CANVAS_SIZE + x),
+                                2 * (y * CANVAS_SIZE + x + 1) + 1,
+                                2 * ((y + 1) * CANVAS_SIZE + x),
+                                2 * (y * CANVAS_SIZE + x) + 1
+                            ][side];
+                            if (!points.has(id)) {
+                                points.set(id, [
+                                    () => ({ x: x + 0.5 + cross(a, b), y: y + 0.5 }),
+                                    () => ({ x: x + 1.5, y: y + 0.5 + cross(b, c) }),
+                                    () => ({ x: x + 0.5 + cross(d, c), y: y + 1.5 }),
+                                    () => ({ x: x + 0.5, y: y + 0.5 + cross(a, d) })
+                                ][side]());
+                            }
+                            return id;
+                        };
+                        const isJoined = JOINED[cell] && (a + b + c + d) / 4 > level;
+                        (isJoined ? JOINED[cell] : SEGMENTS[cell]).forEach(([from, to]) => next.set(edge(from), edge(to)));
+                    }
+                }
+
+                const loops = [];
+                while (next.size > 0) {
+                    const loop = [];
+                    let id = next.keys().next().value;
+                    while (next.has(id)) {
+                        loop.push(points.get(id));
+                        const following = next.get(id);
+                        next.delete(id);
+                        id = following;
+                    }
+                    loops.push(loop);
+                }
+                return loops;
+            }
+
+            // hasCorners면 모서리에서 끊은 뒤 구간마다, 아니면 전체를 이어서 곡선을 맞춘다
+            function loopToPath(loop, hasCorners) {
+                const count = loop.length;
+                const at = i => loop[((i % count) + count) % count];
+                const reach = Math.min(CORNER_REACH, Math.floor(count / 4));
+                const turn = loop.map((point, i) => {
+                    const before = normalize(subtract(point, at(i - reach)));
+                    const after = normalize(subtract(at(i + reach), point));
+                    return Math.acos(Math.min(1, Math.max(-1, dot(before, after))));
+                });
+                const corners = !hasCorners ? [] : turn.map((_, i) => i).filter(i => {
+                    if (turn[i] < CORNER_ANGLE) return false;
+                    for (let k = 1; k <= reach; k++) {
+                        if (turn[(i + k) % count] > turn[i] || turn[(i - k + count) % count] >= turn[i]) return false;
+                    }
+                    return true;
+                });
+
+                const isSmoothLoop = corners.length === 0;
+                const starts = isSmoothLoop ? [0] : corners;
+                const smoothTangent = normalize(subtract(at(2), at(-2)));
+                const format = value => String(Math.round(value * 100) / 100);
+
+                let path = `M${format(loop[starts[0]].x)} ${format(loop[starts[0]].y)}`;
+                starts.forEach((start, k) => {
+                    const end = k + 1 < starts.length ? starts[k + 1] : starts[0] + count;
+                    const points = Array.from({ length: end - start + 1 }, (_, i) => at(start + i));
+                    const last = points.length - 1;
+                    const lead = Math.min(3, last);
+                    const startTangent = isSmoothLoop ? smoothTangent : normalize(subtract(points[lead], points[0]));
+                    const endTangent = isSmoothLoop ? multiply(smoothTangent, -1) : normalize(subtract(points[last - lead], points[last]));
+                    fitCurve(points, startTangent, endTangent).forEach(segment => {
+                        path += (segment.length === 1 ? 'L' : 'C') + segment.map(p => `${format(p.x)} ${format(p.y)}`).join(' ');
+                    });
+                });
+                return path + 'Z';
+            }
+
+            // 점들을 지나는 구간 목록. 직선은 [끝점], 곡선은 [조절점1, 조절점2, 끝점] (Schneider의 곡선 맞춤 알고리즘)
+            function fitCurve(points, startTangent, endTangent) {
+                const last = points[points.length - 1];
+                if (points.length <= 2 || isStraight(points)) return [[last]];
+
+                const lengths = [0];
+                for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + distance(points[i], points[i - 1]));
+                let params = lengths.map(length => length / lengths[lengths.length - 1]);
+
+                let splitAt = 0;
+                for (let attempt = 0; attempt < 4; attempt++) {
+                    const curve = solveBezier(points, params, startTangent, endTangent);
+                    let worst = 0;
+                    points.forEach((point, i) => {
+                        const error = distance(point, bezierAt(curve, params[i]));
+                        if (error > worst) {
+                            worst = error;
+                            splitAt = i;
+                        }
+                    });
+                    if (worst <= CURVE_TOLERANCE) return [curve.slice(1)];
+                    params = params.map((u, i) => refineParam(curve, points[i], u));
+                }
+
+                splitAt = Math.min(points.length - 2, Math.max(1, splitAt));
+                const reach = Math.min(3, splitAt, points.length - 1 - splitAt);
+                const tangent = normalize(subtract(points[splitAt - reach], points[splitAt + reach]));
+                return [
+                    ...fitCurve(points.slice(0, splitAt + 1), startTangent, tangent),
+                    ...fitCurve(points.slice(splitAt), multiply(tangent, -1), endTangent)
+                ];
+            }
+
+            function isStraight(points) {
+                const first = points[0];
+                const direction = subtract(points[points.length - 1], first);
+                const length = Math.hypot(direction.x, direction.y);
+                if (length === 0) return false;
+                // 짧은 구간일수록 엄격하게 봐야 작은 원이 다각형이 되지 않는다
+                const tolerance = Math.min(LINE_TOLERANCE, length * 0.02);
+                return points.every(point => {
+                    const offset = subtract(point, first);
+                    return Math.abs(offset.x * direction.y - offset.y * direction.x) / length <= tolerance;
+                });
+            }
+
+            function bezierAt([p0, p1, p2, p3], u) {
+                const v = 1 - u;
+                return add(
+                    add(multiply(p0, v * v * v), multiply(p1, 3 * u * v * v)),
+                    add(multiply(p2, 3 * u * u * v), multiply(p3, u * u * u))
+                );
+            }
+
+            // 양 끝점과 접선 방향을 고정하고, 조절점까지의 거리만 최소제곱으로 구한다
+            function solveBezier(points, params, startTangent, endTangent) {
+                const first = points[0];
+                const last = points[points.length - 1];
+                let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+                params.forEach((u, i) => {
+                    const v = 1 - u;
+                    const a0 = multiply(startTangent, 3 * u * v * v);
+                    const a1 = multiply(endTangent, 3 * u * u * v);
+                    const rest = subtract(points[i], bezierAt([first, first, last, last], u));
+                    c00 += dot(a0, a0);
+                    c01 += dot(a0, a1);
+                    c11 += dot(a1, a1);
+                    x0 += dot(a0, rest);
+                    x1 += dot(a1, rest);
+                });
+                const det = c00 * c11 - c01 * c01;
+                const chord = distance(first, last);
+                const pointsLength = points.reduce((sum, point, i) => (i === 0 ? 0 : sum + distance(point, points[i - 1])), 0);
+                let startLength = det ? (x0 * c11 - x1 * c01) / det : 0;
+                let endLength = det ? (c00 * x1 - c01 * x0) / det : 0;
+                // 해가 없거나, 조절점이 뒤집히거나, 너무 멀리 튀면 현 길이의 1/3을 쓴다
+                const isUnusable = length => length < chord * 1e-3 || length > pointsLength * 0.7;
+                if (isUnusable(startLength) || isUnusable(endLength)) startLength = endLength = chord / 3;
+                return [first, add(first, multiply(startTangent, startLength)), add(last, multiply(endTangent, endLength)), last];
+            }
+
+            // 뉴턴법 한 번으로 곡선 위의 가장 가까운 위치에 다가간다
+            function refineParam(curve, point, u) {
+                const [p0, p1, p2, p3] = curve;
+                const v = 1 - u;
+                const d1 = [subtract(p1, p0), subtract(p2, p1), subtract(p3, p2)].map(d => multiply(d, 3));
+                const d2 = [subtract(d1[1], d1[0]), subtract(d1[2], d1[1])].map(d => multiply(d, 2));
+                const offset = subtract(bezierAt(curve, u), point);
+                const velocity = add(add(multiply(d1[0], v * v), multiply(d1[1], 2 * u * v)), multiply(d1[2], u * u));
+                const acceleration = add(multiply(d2[0], v), multiply(d2[1], u));
+                const slope = dot(velocity, velocity) + dot(offset, acceleration);
+                return slope === 0 ? u : Math.min(1, Math.max(0, u - dot(offset, velocity) / slope));
+            }
+
+            // ---------------------------------------------------------
+            // 10. 이벤트 리스너 등록 및 초기 실행
+            // ---------------------------------------------------------
+            btnRoll.addEventListener('click', rollDice);
+            btnColor.addEventListener('click', changeColor);
+            btnDownload.addEventListener('click', downloadTransparentPNG);
+            btnDownloadSvg.addEventListener('click', downloadSVG);
+            btnPrev.addEventListener('click', () => showBatch(state.batchIndex - 1));
+            btnNext.addEventListener('click', () => showBatch(state.batchIndex + 1));
+
+            // 페이지 로드 시 즉시 첫 로고 생성
+            window.addEventListener('load', () => {
+                rollDice();
+            });
+        })();
+    </script>
+</body>
+</html>
